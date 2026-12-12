@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Analect a Day</string>
+    <string name="channel_name">Daily passage</string>
+    <string name="channel_desc">One Confucian passage each day at the time you choose.</string>
+</resources>
