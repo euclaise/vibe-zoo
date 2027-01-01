@@ -34,8 +34,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -60,7 +62,8 @@ fun Sheets(sheet: Sheet?, show: (Sheet?) -> Unit, model: GardenModel, data: AppD
     /** Slides the sheet away first, so whatever follows can be seen. */
     fun close(then: () -> Unit = {}) { scope.launch { state.hide() }.invokeOnCompletion { show(null); then() } }
     ModalBottomSheet({ show(null) }, sheetState = state, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 26.dp)) {
+        // imePadding goes outside the scroll, so the space above the keyboard is what scrolls.
+        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 26.dp)) {
             when (sheet) {
                 is Sheet.EditGoal -> GoalEditor(sheet.goal, garden, day, today, ledger,
                     onSave = { g -> close { model.saveGoal(g); if (sheet.goal == null) { feel.sprinkle(); onGoal(g) } } },
@@ -69,7 +72,7 @@ fun Sheets(sheet: Sheet?, show: (Sheet?) -> Unit, model: GardenModel, data: AppD
                     close { model.saveGarden(g); if (sheet.garden == null) feel.sprinkle(); model.settings { it.copy(lastGarden = g.id) } }
                 }
                 Sheet.Gardens -> GardenList(model, data, garden, today, { g -> close { model.settings { it.copy(lastGarden = g.id, lastGoal = null) } } }, { show(Sheet.EditGarden(it)) }) { g -> model.saveGoal(g.copy(retired = null)) }
-                is Sheet.Amount -> if (goal != null) AmountEntry(goal) { a -> close { onAmount(a, sheet.from) } }
+                is Sheet.Amount -> if (goal != null) AmountEntry(goal, feel) { a -> close { onAmount(a, sheet.from) } }
                 Sheet.DayLog -> if (goal != null) DayLog(goal, ledger, day, onRemove)
                 Sheet.NewItem -> if (goal != null) NewItem { name, always ->
                     close { model.edit { d -> d.copy(goals = d.goals.map { if (it.id == goal.id) it.copy(items = it.items + Item(name = name, from = day, until = if (always) null else day)) else it }) } }
@@ -83,9 +86,10 @@ fun Sheets(sheet: Sheet?, show: (Sheet?) -> Unit, model: GardenModel, data: AppD
 @Composable private fun Label(t: String) = Words(t, MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
 
 @Composable
-private fun Field(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, number: Boolean = false, label: String? = null, focus: FocusRequester? = null, error: Boolean = false, ime: ImeAction = ImeAction.Done, onDone: (() -> Unit)? = null) =
+private fun Field(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, number: Boolean = false, label: String? = null, focus: FocusRequester? = null, error: Boolean = false, ime: ImeAction = ImeAction.Done, prefix: String? = null, suffix: String? = null, onDone: (() -> Unit)? = null) =
     OutlinedTextField(value, onChange, modifier.then(if (focus != null) Modifier.focusRequester(focus) else Modifier), singleLine = true, shape = RoundedCornerShape(18.dp), isError = error,
         label = label?.let { { Words(it, MaterialTheme.typography.bodySmall) } }, placeholder = { Words(hint, MaterialTheme.typography.bodyLarge, MaterialTheme.colorScheme.outline) },
+        prefix = prefix?.let { { Words(it, MaterialTheme.typography.titleMedium) } }, suffix = suffix?.let { { Words(it, MaterialTheme.typography.titleMedium, MaterialTheme.colorScheme.onSurfaceVariant) } },
         textStyle = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface),
         keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Decimal else KeyboardType.Text, capitalization = KeyboardCapitalization.Sentences, imeAction = ime),
         keyboardActions = if (onDone != null) KeyboardActions { onDone() } else KeyboardActions.Default)
@@ -111,6 +115,8 @@ private fun GoalEditor(old: Goal?, garden: Garden, day: Long, today: Long, ledge
     var name by remember { mutableStateOf(old?.name ?: "") }
     var unit by remember { mutableStateOf(old?.unit ?: "$") }
     var before by remember { mutableStateOf(old?.unitBefore ?: true) }
+    val units = listOf("$" to true, "€" to true, "£" to true, "min" to false, "pages" to false, "km" to false)
+    var ownUnit by remember { mutableStateOf(old != null && old.kind == GoalKind.Amount && (old.unit to old.unitBefore) !in units) }
     fun raw(v: Long) = plain(v).replace(",", "")
     var dayText by remember { mutableStateOf(if (now != null && kind == GoalKind.Amount) raw(now.day) else "250") }
     var weekText by remember { mutableStateOf(if (now != null && kind == GoalKind.Amount) raw(now.week) else "1500") }
@@ -144,24 +150,28 @@ private fun GoalEditor(old: Goal?, garden: Garden, day: Long, today: Long, ledge
     val dayV = parseAmount(dayText); val weekV = parseAmount(weekText)
     val g = Goal(gardenId = garden.id, name = name, kind = kind, unit = unit, unitBefore = before, targets = listOf(Target(0, 1, 1)), created = 0)
     if (kind == GoalKind.Amount) {
-        Label("Counted in")
+        Label("What are you counting?")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((u, b) in listOf("$" to true, "€" to true, "£" to true, "min" to false, "pages" to false, "km" to false)) Pick(u, unit == u, { unit = u; before = b })
+            for ((u, b) in units) Pick(u, !ownUnit && unit == u, { ownUnit = false; unit = u; before = b })
+            Pick("Something else", ownUnit, { if (!ownUnit) { ownUnit = true; unit = ""; before = false } })
         }
-        Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Field(unit, { unit = it.take(12); if (it.length > 1) before = false }, "glasses", Modifier.weight(1f), label = "Or your own")
-            Pick(if (before) "${unit.ifBlank { "x" }}5" else "5 ${unit.ifBlank { "x" }}", false, { before = !before })
+        // Symbols such as ¥ go in front of the number, words go after it.
+        if (ownUnit) Field(unit, { unit = it.take(12); before = it.isNotBlank() && it.none(Char::isLetterOrDigit) }, "glasses, songs, ¥", Modifier.fillMaxWidth().padding(top = 10.dp), label = "Name of the unit")
+        val word = unit.trim()
+        val front = word.takeIf { before && it.isNotEmpty() }
+        fun after(span: String) = if (before || word.isEmpty()) span else "$word $span"
+        Label("How much are you aiming for?")
+        Field(dayText, { dayText = it; if (!quickTouched) parseAmount(it)?.let { v -> quickText = suggestQuick(v).map(::raw) } }, "250", Modifier.fillMaxWidth().semantics { contentDescription = "Daily target" }, true, error = dayV == null, prefix = front, suffix = after("a day"))
+        Spacer(Modifier.height(8.dp))
+        Field(weekText, { weekText = it }, "1500", Modifier.fillMaxWidth().semantics { contentDescription = "Weekly target" }, true, error = weekV == null, prefix = front, suffix = after("a week"))
+        if (dayV != null && weekV != null) {
+            val n = (weekV + dayV - 1) / dayV
+            Words(if (weekV > dayV * 7) "That's more than 7 full days, so some will need to go over ${g.format(dayV)}." else "That's ${if (weekV % dayV == 0L) "" else "about "}$n full ${if (n == 1L) "day" else "days"} a week.",
+                MaterialTheme.typography.bodyMedium, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.padding(top = 6.dp))
         }
-        Label("Goals")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Field(dayText, { dayText = it; if (!quickTouched) parseAmount(it)?.let { v -> quickText = suggestQuick(v).map(::raw) } }, "250", Modifier.weight(1f), true, "Each day", error = dayV == null)
-            Field(weekText, { weekText = it }, "1500", Modifier.weight(1f), true, "Each week", error = weekV == null)
-        }
-        if (dayV != null && weekV != null) Words("${if (weekV % dayV == 0L) "" else "About "}${(weekV + dayV - 1) / dayV} full ${if ((weekV + dayV - 1) / dayV == 1L) "day makes" else "days make"} a week${if (weekV > dayV * 7) ", so you'll need some days over ${g.format(dayV)}" else ""}.",
-            MaterialTheme.typography.bodyMedium, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.padding(top = 6.dp))
-        Label("Quick buttons")
+        Label("Buttons for adding quickly")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (i in 0 until 4) Field(quickText.getOrElse(i) { "" }, { v -> quickTouched = true; quickText = List(4) { j -> if (j == i) v else quickText.getOrElse(j) { "" } } }, "", Modifier.weight(1f), true)
+            for (i in 0 until 4) Field(quickText.getOrElse(i) { "" }, { v -> quickTouched = true; quickText = List(4) { j -> if (j == i) v else quickText.getOrElse(j) { "" } } }, "", Modifier.weight(1f).semantics { contentDescription = "Quick button ${i + 1}" }, true, prefix = "+${front.orEmpty()}")
         }
         Label("Fill a")
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
@@ -203,7 +213,7 @@ private fun GoalEditor(old: Goal?, garden: Garden, day: Long, today: Long, ledge
                 targets = if (now!!.day == t.day && now.week == t.week) old.targets else old.targets.filter { it.from < today } + t)
         )
     }, Modifier.fillMaxWidth(), enabled = ok) { Words(if (old == null) "Plant it" else "Save changes", MaterialTheme.typography.titleMedium, Color.White) }
-    if (!ok) Words(if (name.isBlank()) "Give it a name first." else "Both goals need a number above zero.", MaterialTheme.typography.bodyMedium, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.padding(top = 8.dp))
+    if (!ok) Words(if (name.isBlank()) "Give it a name first." else "The daily and weekly amounts need to be above zero.", MaterialTheme.typography.bodyMedium, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.padding(top = 8.dp))
     if (old != null) {
         Words("New targets count from this week on. Plants you've already grown stay as they are.", MaterialTheme.typography.bodyMedium, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.padding(top = 10.dp))
         Row(Modifier.padding(top = 8.dp)) {
@@ -241,16 +251,46 @@ private fun ItemLines(lines: MutableList<ItemLine>) {
     }
 }
 
+/** What the number pad holds after [key] is pressed: digits, one point, two decimals, and no leading zeros. */
+internal fun pressKey(text: String, key: Char): String = when {
+    key == '<' -> text.dropLast(1)
+    key == '.' -> if ('.' in text) text else text.ifEmpty { "0" } + "."
+    '.' in text -> if (text.substringAfter('.').length < 2) text + key else text
+    text == "0" -> key.toString()
+    text.length < 8 -> text + key
+    else -> text
+}
+
+/** The app's own number pad, so nothing slides up over the sheet. Presets add to whatever is there. */
 @Composable
-private fun AmountEntry(goal: Goal, onAdd: (Long) -> Unit) {
+private fun AmountEntry(goal: Goal, feel: Feel, onAdd: (Long) -> Unit) {
     var text by remember { mutableStateOf("") }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { delay(150); runCatching { focus.requestFocus() } }
     val v = parseAmount(text)
-    Title("How much?")
-    Field(text, { text = it }, "0", Modifier.fillMaxWidth(), true, goal.unit.ifBlank { null }, focus, error = text.isNotEmpty() && v == null) { v?.let(onAdd) }
-    Spacer(Modifier.height(16.dp))
-    Squish({ v?.let(onAdd) }, Modifier.fillMaxWidth(), goal.tint().main, enabled = v != null) { Words(if (v != null) "Pour in ${goal.format(v)}" else "Pour in", MaterialTheme.typography.titleMedium, Color(0xFF3B2A3A)) }
+    val style = MaterialTheme.typography.displaySmall
+    val dark = Color(0xFF3B2A3A)
+    fun press(key: Char) { feel.tick(); text = pressKey(text, key) }
+
+    val number = if (text.isEmpty()) "0" else plain((text.substringBefore('.').toLongOrNull() ?: 0) * 100) + if ('.' in text) "." + text.substringAfter('.') else ""
+    val shown = when { goal.unit.isBlank() -> number; goal.unitBefore -> goal.unit + number; else -> "$number ${goal.unit}" }
+    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.Center) {
+        Words(shown, style, if (text.isEmpty()) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface, maxLines = 1)
+    }
+    if (goal.quick.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(8.dp)) {
+        goal.quick.take(4).forEach { a ->
+            Squish({ feel.tick(); val sum = (v ?: 0) + a; if (sum < 10_000_000_000) text = plain(sum).replace(",", "") }, Modifier.weight(1f), goal.tint().main, 20.dp, label = "Add ${goal.format(a)} to the amount", pad = PaddingValues(2.dp, 11.dp)) {
+                Words(if (goal.unitBefore) "+${goal.format(a)}" else "+${plain(a)}", MaterialTheme.typography.titleMedium, dark, maxLines = 1)
+            }
+        }
+    }
+    for (row in listOf("123", "456", "789", ".0<")) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
+        row.forEach { k ->
+            Squish({ press(k) }, Modifier.weight(1f).height(58.dp), Color.White, 22.dp, label = when (k) { '<' -> "Delete last digit"; '.' -> "Decimal point"; else -> "$k" }, pad = PaddingValues(0.dp)) {
+                if (k == '<') Icon(Glyph.Back, MaterialTheme.colorScheme.primary, 26.dp) else Words("$k", MaterialTheme.typography.headlineMedium)
+            }
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    Squish({ v?.let(onAdd) }, Modifier.fillMaxWidth(), enabled = v != null, pad = PaddingValues(18.dp, 15.dp)) { Words(if (v != null) "Pour in ${goal.format(v)}" else "Pour in", MaterialTheme.typography.titleLarge, Color.White, maxLines = 1) }
 }
 
 @Composable

@@ -125,6 +125,18 @@ class FillTest : Screens() {
 }
 
 class CalmTest : Screens() {
+    @Test fun numberPadAddsAnAmount() {
+        start(sample(Biome.Meadow))
+        val before = model.data.value.entries.size
+        rule.onNodeWithContentDescription("Add another amount").performClick(); pass(1500)
+        for (k in listOf("1", "2", "Decimal point", "5")) { rule.onNodeWithContentDescription(k).performClick(); pass(200) }
+        rule.onNodeWithText("$12.5").assertExists()
+        rule.onNodeWithContentDescription("Add $25 to the amount").performClick(); pass(200)
+        rule.onNodeWithText("$37.50").assertExists(); sheet("number-pad")
+        rule.onNodeWithText("Pour in $37.50").performClick(); pass(1500)
+        assertEquals(before + 1, model.data.value.entries.size); assertEquals(3_750L, model.data.value.entries.last().amount)
+    }
+
     @Test fun worksWithAnimationsOff() {
         start(sample(Biome.Pond), calm = true)
         tab("Go for a walk"); pass(300)
@@ -136,6 +148,25 @@ class CalmTest : Screens() {
 }
 
 class FirstRunTest : Screens() {
+    @Test fun ownUnits() {
+        start(AppData(gardens = listOf(Garden(name = "G", biome = Biome.Meadow, created = thursday.toEpochDay())), settings = Settings(sound = false)))
+        fun press(text: String) { rule.onNodeWithText(text).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); pass(400) }
+        press("Plant a goal"); pass(1000)
+        rule.onNodeWithText("Income").performTextInput("Water"); pass(200)
+        rule.onNodeWithText("Name of the unit").assertDoesNotExist(); scrolled("units-money")
+        press("Something else")
+        rule.onNodeWithText("Name of the unit").performTextInput("glasses"); pass(200)
+        rule.onNodeWithContentDescription("Daily target").performTextReplacement("8"); rule.onNodeWithContentDescription("Weekly target").performTextReplacement("50"); pass(300)
+        scrolled("units-own"); press("Plant it"); pass(1500)
+        val g = model.data.value.goals.single()
+        assertEquals("8 glasses", g.format(g.targets[0].day)); assertEquals("50 glasses", g.format(g.targets[0].week))
+    }
+    private fun scrolled(name: String) {
+        rule.onNodeWithText("Plant it").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        rule.onAllNodes(hasScrollAction()).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(0f, 1400f) }
+        sheet(name)
+    }
+
     @Test fun listItemsAreEnteredOneAtATime() {
         start(AppData(gardens = listOf(Garden(name = "G", biome = Biome.Meadow, created = thursday.toEpochDay())), settings = Settings(sound = false)))
         fun press(text: String) { rule.onNodeWithText(text).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); pass(400) }

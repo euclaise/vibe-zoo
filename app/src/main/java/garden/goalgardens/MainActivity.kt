@@ -1,5 +1,6 @@
 package garden.goalgardens
 
+import android.media.AudioManager
 import android.os.Bundle
 import android.provider.Settings.Global
 import androidx.activity.ComponentActivity
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        volumeControlStream = AudioManager.STREAM_MUSIC // the volume keys change our sounds
         today = now()
         if (BuildConfig.DEBUG && savedInstanceState == null) intent.getStringExtra("sample")?.let { name ->
             Biome.entries.find { it.name == name }?.let { b ->

@@ -125,7 +125,7 @@ fun Squish(
     }
 }
 
-enum class Glyph { Plus, Close, Left, Right, Undo, Islands, Down, Check, Pencil, Gear }
+enum class Glyph { Plus, Close, Left, Right, Undo, Islands, Down, Check, Pencil, Gear, Back }
 
 @Composable
 fun Icon(g: Glyph, color: Color, size: Dp = 20.dp) = Canvas(Modifier.size(size)) {
@@ -138,6 +138,7 @@ fun Icon(g: Glyph, color: Color, size: Dp = 20.dp) = Canvas(Modifier.size(size))
         Glyph.Left -> line(.62f, .2f, .32f, .5f, .62f, .8f)
         Glyph.Right -> line(.38f, .2f, .68f, .5f, .38f, .8f)
         Glyph.Down -> line(.22f, .38f, .5f, .66f, .78f, .38f)
+        Glyph.Back -> { line(.34f, .22f, .9f, .22f, .9f, .78f, .34f, .78f, .08f, .5f, .34f, .22f); line(.5f, .4f, .7f, .6f); line(.7f, .4f, .5f, .6f) }
         Glyph.Check -> line(.18f, .52f, .42f, .76f, .84f, .26f)
         Glyph.Pencil -> { line(.2f, .8f, .26f, .58f, .68f, .16f, .84f, .32f, .42f, .74f, .2f, .8f) }
         Glyph.Undo -> { drawPath(Path().apply { moveTo(.2f * s, .38f * s); lineTo(.62f * s, .38f * s); arcTo(Rect(.42f * s, .38f * s, .84f * s, .8f * s), -90f, 180f, false); lineTo(.36f * s, .8f * s) }, color, style = st); line(.38f, .18f, .18f, .38f, .38f, .58f) }

@@ -65,6 +65,19 @@ class GrowthTest {
         assertFalse(l.day(g.copy(items = listOf(b)), mon).hit)
     }
 
+    @Test fun chimesAreAudibleAndDontClip() {
+        val pcm = render(listOf(Note(392.0, 0.0, .35, .3), Note(587.0, .1, .5, .3)))
+        assertEquals((.6 * RATE).toInt(), pcm.size)
+        assertTrue(pcm.maxOf { it.toInt() } in 6_000..31_000)
+    }
+
+    @Test fun numberPad() {
+        fun type(keys: String) = keys.fold("", ::pressKey)
+        assertEquals("125.50", type("125.50")); assertEquals("1.25", type("1.257")); assertEquals("1.2", type("1..2"))
+        assertEquals("0.5", type(".5")); assertEquals("7", type("007")); assertEquals("12", type("123<")); assertEquals("", type("1<<"))
+        assertEquals(8, type("123456789123").length)
+    }
+
     @Test fun amounts() {
         assertEquals(125_050L, parseAmount("1,250.50"))
         assertEquals(1_250L, parseAmount("12,5"))
