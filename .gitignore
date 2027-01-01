@@ -1,0 +1,27 @@
+# Gradle and Kotlin
+.gradle/
+.kotlin/
+build/
+captures/
+.cxx/
+local.properties
+
+# Nix and direnv
+result
+result-*
+.direnv/
+
+# emulator made by `nix run .#emulator`
+.android-home/
+
+# build outputs and signing keys
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+
+# editors and OS
+.idea/
+*.iml
+.DS_Store
