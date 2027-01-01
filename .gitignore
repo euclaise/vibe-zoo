@@ -8,3 +8,13 @@ result
 
 # original web app archive (kept locally, not versioned)
 analect-a-day.zip
+
+# build outputs and signing keys
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+.cxx/
+captures/
+.direnv/
